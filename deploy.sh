@@ -801,7 +801,7 @@ deploy_environment() {
   runuser -u "$user" -- env \
     HOME="$app" NPM_CONFIG_CACHE="$app/.npm" \
     API_BASE_URL="http://127.0.0.1:$bport/api/v1" NODE_ENV=production \
-    npm --prefix "$frontend" ci
+    npm --prefix "$frontend" ci --include=dev
   runuser -u "$user" -- env \
     HOME="$app" NPM_CONFIG_CACHE="$app/.npm" \
     API_BASE_URL="http://127.0.0.1:$bport/api/v1" NODE_ENV=production \

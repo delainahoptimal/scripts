@@ -101,9 +101,10 @@ sudo ./scripts/deploy.sh deploy production
 ```
 
 Each deploy syncs the current checkout to that environment, installs locked
-frontend dependencies and backend requirements, builds Next.js, checks Django,
-applies migrations, seeds baseline RBAC/document types, collects static files,
-restarts its systemd services, and checks that the frontend responds locally.
+frontend dependencies (including build-time dev dependencies) and backend
+requirements, builds Next.js, checks Django, applies migrations, seeds baseline
+RBAC/document types, collects static files, restarts its systemd services, and
+checks that the frontend responds locally.
 To publish a change, update the checkout and rerun `deploy` for the intended
 environment. Deploy staging and test it before deploying production.
 
