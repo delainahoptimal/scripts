@@ -264,9 +264,9 @@ ensure_database() {
   role_exists="$(runuser -u postgres -- psql -tAc \
     "SELECT 1 FROM pg_roles WHERE rolname='$user'")"
   if [[ "$role_exists" != 1 ]]; then
-    runuser -u postgres -- psql -v ON_ERROR_STOP=1 \
-      --set=db_password="$password" \
-      -c "CREATE ROLE $user LOGIN PASSWORD :'db_password'"
+    printf "CREATE ROLE %s LOGIN PASSWORD :'db_password';\n" "$user" \
+      | runuser -u postgres -- psql -v ON_ERROR_STOP=1 \
+        --set=db_password="$password"
   fi
 
   db_exists="$(runuser -u postgres -- psql -tAc \

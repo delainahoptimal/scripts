@@ -47,6 +47,9 @@ Redis, Nginx, Certbot, and Node.js. It creates:
 Bootstrap preserves existing application `.env` files and secrets on reruns.
 New backend environment files are private to their service user and get unique
 Django, database, KYC-encryption, and payout-encryption keys.
+If bootstrap stops with an error, resolve the reported issue and rerun the same
+bootstrap command; existing service accounts, databases, and environment files
+are reused.
 
 ## Local test in a disposable VM
 
