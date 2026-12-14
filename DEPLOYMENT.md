@@ -47,6 +47,9 @@ Redis, Nginx, Certbot, and Node.js. It creates:
 Bootstrap preserves existing application `.env` files and secrets on reruns.
 New backend environment files are private to their service user and get unique
 Django, database, KYC-encryption, and payout-encryption keys.
+If bootstrap stops with an error, resolve the reported issue and rerun the same
+bootstrap command; existing service accounts, databases, and environment files
+are reused.
 
 ## Local test in a disposable VM
 
@@ -98,9 +101,10 @@ sudo ./scripts/deploy.sh deploy production
 ```
 
 Each deploy syncs the current checkout to that environment, installs locked
-frontend dependencies and backend requirements, builds Next.js, checks Django,
-applies migrations, seeds baseline RBAC/document types, collects static files,
-restarts its systemd services, and checks that the frontend responds locally.
+frontend dependencies (including build-time dev dependencies) and backend
+requirements, builds Next.js, checks Django, applies migrations, seeds baseline
+RBAC/document types, collects static files, restarts its systemd services, and
+checks that the frontend responds locally.
 To publish a change, update the checkout and rerun `deploy` for the intended
 environment. Deploy staging and test it before deploying production.
 

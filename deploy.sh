@@ -264,9 +264,9 @@ ensure_database() {
   role_exists="$(runuser -u postgres -- psql -tAc \
     "SELECT 1 FROM pg_roles WHERE rolname='$user'")"
   if [[ "$role_exists" != 1 ]]; then
-    runuser -u postgres -- psql -v ON_ERROR_STOP=1 \
-      --set=db_password="$password" \
-      -c "CREATE ROLE $user LOGIN PASSWORD :'db_password'"
+    printf "CREATE ROLE %s LOGIN PASSWORD :'db_password';\n" "$user" \
+      | runuser -u postgres -- psql -v ON_ERROR_STOP=1 \
+        --set=db_password="$password"
   fi
 
   db_exists="$(runuser -u postgres -- psql -tAc \
@@ -801,7 +801,7 @@ deploy_environment() {
   runuser -u "$user" -- env \
     HOME="$app" NPM_CONFIG_CACHE="$app/.npm" \
     API_BASE_URL="http://127.0.0.1:$bport/api/v1" NODE_ENV=production \
-    npm --prefix "$frontend" ci
+    npm --prefix "$frontend" ci --include=dev
   runuser -u "$user" -- env \
     HOME="$app" NPM_CONFIG_CACHE="$app/.npm" \
     API_BASE_URL="http://127.0.0.1:$bport/api/v1" NODE_ENV=production \
