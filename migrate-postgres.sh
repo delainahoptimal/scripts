@@ -186,7 +186,14 @@ SQL
   fi
 
   extensions="$(pg_restore --list "$dump_path" |
-    awk '$5 == "EXTENSION" && $6 == "-" { print $7 }' |
+    awk '{
+      for (i = 1; i <= NF; i++) {
+        if ($i == "EXTENSION" && $(i + 1) == "-") {
+          print $(i + 2)
+          break
+        }
+      }
+    }' |
     sort -u)"
 
   while IFS= read -r extension; do
@@ -248,9 +255,25 @@ case "$command" in
 
     dump_path="$(create_dump)"
     remote_dump="$REMOTE_BACKUP_DIR/$(basename "$dump_path")"
+    toc_list="$(mktemp)"
+    remote_toc_list="$REMOTE_BACKUP_DIR/$(basename "$dump_path").list"
+    trap 'rm -f -- "$toc_list"' EXIT
 
     log "Uploading dump to $SSH_TARGET:$remote_dump"
     scp "$dump_path" "$SSH_TARGET:$remote_dump"
+
+    pg_restore --list "$dump_path" |
+      awk '{
+        skip = 0
+        for (i = 1; i <= NF; i++) {
+          if ($i == "EXTENSION" && $(i + 1) == "-") {
+            skip = 1
+            break
+          }
+        }
+        if (!skip) print
+      }' > "$toc_list"
+    scp "$toc_list" "$SSH_TARGET:$remote_toc_list"
 
     prepare_destination_database "$DESTINATION_DB" "$DESTINATION_USER" "$DESTINATION_PASSWORD" "$dump_path"
 
@@ -258,12 +281,13 @@ case "$command" in
     ssh "$SSH_TARGET" "sudo -u postgres pg_restore \
       --dbname=$DESTINATION_DB \
       --role=$DESTINATION_USER \
+      --use-list='$remote_toc_list' \
       --no-owner \
       --no-acl \
       --no-comments \
       --exit-on-error \
       '$remote_dump' &&
-      rm -f -- '$remote_dump'"
+      rm -f -- '$remote_dump' '$remote_toc_list'"
 
     log "Migration completed"
     ;;
