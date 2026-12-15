@@ -142,8 +142,8 @@ create_dump() {
 }
 
 prepare_destination_database() {
-  local db_name="$1" db_user="$2" db_password="$3"
-  local db_sql user_sql password_sql
+  local db_name="$1" db_user="$2" db_password="$3" dump_path="$4"
+  local db_sql user_sql password_sql extensions extension extension_sql=""
 
   [[ "$db_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] ||
     die "Destination database name contains unsupported characters"
@@ -185,10 +185,21 @@ SQL
       --command=\"ALTER DATABASE $db_sql OWNER TO $user_sql\""
   fi
 
-  ssh "$SSH_TARGET" "sudo -u postgres psql --dbname=$db_name --set=ON_ERROR_STOP=1" <<'SQL'
-CREATE EXTENSION IF NOT EXISTS postgis;
-CREATE EXTENSION IF NOT EXISTS postgis_raster;
-SQL
+  extensions="$(pg_restore --list "$dump_path" |
+    awk '$5 == "EXTENSION" && $6 == "-" { print $7 }' |
+    sort -u)"
+
+  while IFS= read -r extension; do
+    [[ -n "$extension" ]] || continue
+    [[ "$extension" =~ ^[a-zA-Z0-9_]+$ ]] ||
+      die "Unsupported extension name in dump: $extension"
+    extension_sql+="CREATE EXTENSION IF NOT EXISTS \"$extension\";"$'\n'
+  done <<< "$extensions"
+
+  if [[ -n "$extension_sql" ]]; then
+    printf '%s' "$extension_sql" |
+      ssh "$SSH_TARGET" "sudo -u postgres psql --dbname=$db_name --set=ON_ERROR_STOP=1"
+  fi
 }
 
 restore_dump() {
@@ -241,7 +252,7 @@ case "$command" in
     log "Uploading dump to $SSH_TARGET:$remote_dump"
     scp "$dump_path" "$SSH_TARGET:$remote_dump"
 
-    prepare_destination_database "$DESTINATION_DB" "$DESTINATION_USER" "$DESTINATION_PASSWORD"
+    prepare_destination_database "$DESTINATION_DB" "$DESTINATION_USER" "$DESTINATION_PASSWORD" "$dump_path"
 
     log "Restoring dump on $SSH_TARGET"
     ssh "$SSH_TARGET" "sudo -u postgres pg_restore \
