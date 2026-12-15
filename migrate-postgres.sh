@@ -274,6 +274,8 @@ case "$command" in
         if (!skip) print
       }' > "$toc_list"
     scp "$toc_list" "$SSH_TARGET:$remote_toc_list"
+    ssh "$SSH_TARGET" "sudo chown postgres:postgres '$remote_dump' '$remote_toc_list' &&
+      sudo chmod 0600 '$remote_dump' '$remote_toc_list'"
 
     prepare_destination_database "$DESTINATION_DB" "$DESTINATION_USER" "$DESTINATION_PASSWORD" "$dump_path"
 
@@ -287,7 +289,7 @@ case "$command" in
       --no-comments \
       --exit-on-error \
       '$remote_dump' &&
-      rm -f -- '$remote_dump' '$remote_toc_list'"
+      sudo rm -f -- '$remote_dump' '$remote_toc_list'"
 
     log "Migration completed"
     ;;
