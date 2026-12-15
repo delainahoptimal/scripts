@@ -256,28 +256,45 @@ case "$command" in
     dump_path="$(create_dump)"
     remote_dump="$REMOTE_BACKUP_DIR/$(basename "$dump_path")"
     toc_list="$(mktemp)"
+    toc_full_list="$(mktemp)"
     remote_toc_list="$REMOTE_BACKUP_DIR/$(basename "$dump_path").list"
-    trap 'rm -f -- "$toc_list"' EXIT
+    trap 'rm -f -- "$toc_list" "$toc_full_list"' EXIT
 
     log "Uploading dump to $SSH_TARGET:$remote_dump"
     scp "$dump_path" "$SSH_TARGET:$remote_dump"
-
-    pg_restore --list "$dump_path" |
-      awk '{
-        skip = 0
-        for (i = 1; i <= NF; i++) {
-          if ($i == "EXTENSION" && $(i + 1) == "-") {
-            skip = 1
-            break
-          }
-        }
-        if (!skip) print
-      }' > "$toc_list"
-    scp "$toc_list" "$SSH_TARGET:$remote_toc_list"
-    ssh "$SSH_TARGET" "sudo chown postgres:postgres '$remote_dump' '$remote_toc_list' &&
-      sudo chmod 0600 '$remote_dump' '$remote_toc_list'"
+    ssh "$SSH_TARGET" "sudo chown postgres:postgres '$remote_dump' &&
+      sudo chmod 0600 '$remote_dump'"
 
     prepare_destination_database "$DESTINATION_DB" "$DESTINATION_USER" "$DESTINATION_PASSWORD" "$dump_path"
+
+    existing_schemas="$(ssh "$SSH_TARGET" "sudo -u postgres psql \
+      --tuples-only --no-align --dbname=$DESTINATION_DB \
+      --command='SELECT nspname FROM pg_namespace'")"
+    pg_restore --list "$dump_path" > "$toc_full_list"
+    printf '%s\n' "$existing_schemas" |
+      awk '
+        FILENAME == "-" {
+          if (NF) existing[$0] = 1
+          next
+        }
+        {
+          skip = 0
+          for (i = 1; i <= NF; i++) {
+            if ($i == "EXTENSION" && $(i + 1) == "-") {
+              skip = 1
+              break
+            }
+            if ($i == "SCHEMA" && $(i + 1) == "-" && existing[$(i + 2)]) {
+              skip = 1
+              break
+            }
+          }
+          if (!skip) print
+        }
+      ' - "$toc_full_list" > "$toc_list"
+    scp "$toc_list" "$SSH_TARGET:$remote_toc_list"
+    ssh "$SSH_TARGET" "sudo chown postgres:postgres '$remote_toc_list' &&
+      sudo chmod 0600 '$remote_toc_list'"
 
     log "Restoring dump on $SSH_TARGET"
     ssh "$SSH_TARGET" "sudo -u postgres pg_restore \
