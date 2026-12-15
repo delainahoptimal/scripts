@@ -257,8 +257,10 @@ case "$command" in
     remote_dump="$REMOTE_BACKUP_DIR/$(basename "$dump_path")"
     toc_list="$(mktemp)"
     toc_full_list="$(mktemp)"
+    topology_toc_list="$(mktemp)"
     remote_toc_list="$REMOTE_BACKUP_DIR/$(basename "$dump_path").list"
-    trap 'rm -f -- "$toc_list" "$toc_full_list"' EXIT
+    remote_topology_toc_list="$REMOTE_BACKUP_DIR/$(basename "$dump_path").topology.list"
+    trap 'rm -f -- "$toc_list" "$toc_full_list" "$topology_toc_list"' EXIT
 
     log "Uploading dump to $SSH_TARGET:$remote_dump"
     scp "$dump_path" "$SSH_TARGET:$remote_dump"
@@ -284,7 +286,7 @@ case "$command" in
       printf 'S:%s\n' "$existing_schemas"
       printf 'T:%s\n' "$extension_tables"
     } |
-      awk '
+      awk -v topology_list="$topology_toc_list" '
         FILENAME == "-" {
           if (substr($0, 1, 2) == "S:" && length($0) > 2) {
             existing_schemas[substr($0, 3)] = 1
@@ -309,7 +311,13 @@ case "$command" in
             }
             if (($i == "TABLE" && $(i + 1) == "DATA") || ($i == "SEQUENCE" && $(i + 1) == "SET")) {
               schema_index = i + 2
+              schema_name = $(schema_index)
               relation = $(schema_index) "." $(schema_index + 1)
+              if (schema_name == "topology") {
+                print > topology_list
+                skip = 1
+                break
+              }
               if (extension_tables[relation]) {
                 skip = 1
                 break
@@ -329,11 +337,29 @@ case "$command" in
     if [[ -n "$remaining_topology_schema" ]]; then
         die "Restore list still contains CREATE SCHEMA topology; refusing to restore"
     fi
+
     scp "$toc_list" "$SSH_TARGET:$remote_toc_list"
+    if [[ -s "$topology_toc_list" ]]; then
+      scp "$topology_toc_list" "$SSH_TARGET:$remote_topology_toc_list"
+      ssh "$SSH_TARGET" "sudo chown postgres:postgres '$remote_topology_toc_list' &&
+        sudo chmod 0600 '$remote_topology_toc_list'"
+    fi
     ssh "$SSH_TARGET" "sudo chown postgres:postgres '$remote_toc_list' &&
       sudo chmod 0600 '$remote_toc_list'"
 
     log "Restoring dump on $SSH_TARGET"
+    if [[ -s "$topology_toc_list" ]]; then
+      ssh "$SSH_TARGET" "sudo -u postgres pg_restore \
+        --dbname=$DESTINATION_DB \
+        --use-list='$remote_topology_toc_list' \
+        --data-only \
+        --no-owner \
+        --no-acl \
+        --no-comments \
+        --exit-on-error \
+        '$remote_dump'"
+    fi
+
     ssh "$SSH_TARGET" "sudo -u postgres pg_restore \
       --dbname=$DESTINATION_DB \
       --role=$DESTINATION_USER \
@@ -343,7 +369,7 @@ case "$command" in
       --no-comments \
       --exit-on-error \
       '$remote_dump' &&
-      sudo rm -f -- '$remote_dump' '$remote_toc_list'"
+      sudo rm -f -- '$remote_dump' '$remote_toc_list' '$remote_topology_toc_list'"
 
     log "Migration completed"
     ;;
