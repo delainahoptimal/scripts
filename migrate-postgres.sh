@@ -270,11 +270,27 @@ case "$command" in
     existing_schemas="$(ssh "$SSH_TARGET" "sudo -u postgres psql \
       --tuples-only --no-align --dbname=$DESTINATION_DB \
       --command='SELECT nspname FROM pg_namespace'")"
+    extension_tables="$(ssh "$SSH_TARGET" "sudo -u postgres psql \
+      --tuples-only --no-align --dbname=$DESTINATION_DB \
+      --command=\"SELECT n.nspname || '.' || c.relname
+        FROM pg_depend d
+        JOIN pg_class c ON d.classid = 'pg_class'::regclass AND c.oid = d.objid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE d.refclassid = 'pg_extension'::regclass
+          AND d.deptype = 'e'\"
+      ")"
     pg_restore --list "$dump_path" > "$toc_full_list"
-    printf '%s\n' "$existing_schemas" |
+    {
+      printf 'S:%s\n' "$existing_schemas"
+      printf 'T:%s\n' "$extension_tables"
+    } |
       awk '
         FILENAME == "-" {
-          if (NF) existing[$0] = 1
+          if (substr($0, 1, 2) == "S:" && length($0) > 2) {
+            existing_schemas[substr($0, 3)] = 1
+          } else if (substr($0, 1, 2) == "T:" && length($0) > 2) {
+            extension_tables[substr($0, 3)] = 1
+          }
           next
         }
         {
@@ -284,9 +300,17 @@ case "$command" in
               skip = 1
               break
             }
-            if ($i == "SCHEMA" && $(i + 1) == "-" && existing[$(i + 2)]) {
+            if ($i == "SCHEMA" && $(i + 1) == "-" && existing_schemas[$(i + 2)]) {
               skip = 1
               break
+            }
+            if (($i == "TABLE" && $(i + 1) == "DATA") || ($i == "SEQUENCE" && $(i + 1) == "SET")) {
+              schema_index = i + 2
+              relation = $(schema_index) "." $(schema_index + 1)
+              if (extension_tables[relation]) {
+                skip = 1
+                break
+              }
             }
           }
           if (!skip) print
