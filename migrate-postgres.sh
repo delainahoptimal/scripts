@@ -300,9 +300,12 @@ case "$command" in
               skip = 1
               break
             }
-            if ($i == "SCHEMA" && $(i + 1) == "-" && existing_schemas[$(i + 2)]) {
-              skip = 1
-              break
+            if ($i == "SCHEMA" && $(i + 1) == "-") {
+              schema_name = $(i + 2)
+              if (schema_name == "topology" || existing_schemas[schema_name]) {
+                skip = 1
+                break
+              }
             }
             if (($i == "TABLE" && $(i + 1) == "DATA") || ($i == "SEQUENCE" && $(i + 1) == "SET")) {
               schema_index = i + 2
@@ -316,6 +319,16 @@ case "$command" in
           if (!skip) print
         }
       ' - "$toc_full_list" > "$toc_list"
+    remaining_topology_schema="$(awk '{
+        for (i = 1; i <= NF; i++) {
+          if ($i == "SCHEMA" && $(i + 1) == "-" && $(i + 2) == "topology") {
+            print
+          }
+        }
+    }' "$toc_list")"
+    if [[ -n "$remaining_topology_schema" ]]; then
+        die "Restore list still contains CREATE SCHEMA topology; refusing to restore"
+    fi
     scp "$toc_list" "$SSH_TARGET:$remote_toc_list"
     ssh "$SSH_TARGET" "sudo chown postgres:postgres '$remote_toc_list' &&
       sudo chmod 0600 '$remote_toc_list'"
