@@ -187,6 +187,7 @@ SQL
 
   ssh "$SSH_TARGET" "sudo -u postgres psql --dbname=$db_name --set=ON_ERROR_STOP=1" <<'SQL'
 CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE EXTENSION IF NOT EXISTS postgis_raster;
 SQL
 }
 
