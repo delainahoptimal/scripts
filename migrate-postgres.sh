@@ -210,6 +210,7 @@ restore_dump() {
     --dbname="$DESTINATION_DB" \
     --no-owner \
     --no-acl \
+    --no-comments \
     --exit-on-error \
     "$INPUT"
 
@@ -247,6 +248,7 @@ case "$command" in
       --role=$DESTINATION_USER \
       --no-owner \
       --no-acl \
+      --no-comments \
       --exit-on-error \
       '$remote_dump' &&
       rm -f -- '$remote_dump'"
