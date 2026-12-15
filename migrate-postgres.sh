@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-log() { printf '[delainah-migrate] %s\n' "$*"; }
+log() { printf '[delainah-migrate] %s\n' "$*" >&2; }
 die() { printf '[delainah-migrate] ERROR: %s\n' "$*" >&2; exit 1; }
 
 usage() {
